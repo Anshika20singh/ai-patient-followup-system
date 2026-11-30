@@ -1,3 +1,4 @@
+
 # MediCare AI – Patient Follow-up System
 
 ## About the Project
@@ -10,72 +11,74 @@ MediCare AI is a healthcare management application designed to support patient f
 - Appointment Tracking
 - Patient Follow-up Management
 - Attention Center
-- Dashboard for staff
+- Dashboard for Staff
+- AI-powered Healthcare Assistance
 
 ## Technologies Used
 - React.js
 - TypeScript
 - Vite
 - Firebase
-- CSS
+- Python
+- FastAPI
+- Google Gemini AI
+- Firestore
 
 ## Installation and Setup
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/Anshika20singh/ai-patient-followup-system.git
-   ```
+### 1. Clone the repository
+```bash
+git clone https://github.com/Anshika20singh/ai-patient-followup-system.git
+cd ai-patient-followup-system
+```
 
-2. Open the project folder:
-   ```bash
-   cd ai-patient-followup-system
-   ```
+### 2. Install frontend dependencies
+```bash
+npm install
+```
 
-3. Install frontend dependencies:
-   ```bash
-   npm install
-   ```
+### 3. Start the frontend
+```bash
+npm run dev
+```
 
-4. Start the frontend development server:
-   ```bash
-   npm run dev
-   ```
+### 4. Configure and start the Python backend
 
-5. Configure and start the Python backend in a second terminal:
-   ```bash
-   cd backend
-   python -m venv .venv
-   .venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
-   copy .env.example .env
-   uvicorn main:app --reload --host 0.0.0.0 --port 8000
-   ```
+Open a second terminal:
+```bash
+cd backend
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy .env.example .env
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
+```
 
-6. Open `http://localhost:3000`. API documentation is available at
-   `http://localhost:8000/docs` and health at `http://localhost:8000/health`.
+Frontend: `http://localhost:3000`
+
+Backend API documentation: `http://localhost:8000/docs`
+
+Backend health: `http://localhost:8000/api/health`
 
 ## Frontend Environment Variables
 
-Set these in Vercel or the local `.env` file:
+Set in Vercel or local `.env`:
 
-- `VITE_API_BASE_URL`: Public backend origin, for example `https://medicare-api.onrender.com`.
+- `VITE_API_BASE_URL`: Backend URL, for example `https://your-backend.onrender.com`.
 
-Do not put `GEMINI_API_KEY`, Firebase Admin credentials, or service-account JSON in a
-`VITE_` variable. Vite variables are exposed to browser JavaScript.
+Never put Gemini API keys or Firebase Admin credentials in frontend variables.
 
 ## Render Backend Environment Variables
 
 - `APP_ENV=production`
-- `FIREBASE_PROJECT_ID`: Existing Firebase project ID.
-- `FIREBASE_DATABASE_ID`: Existing named Firestore database ID, or `(default)`.
-- `GOOGLE_APPLICATION_CREDENTIALS`: Absolute path to the service-account JSON file, or
-  `FIREBASE_SERVICE_ACCOUNT_JSON` containing the full JSON.
-- `GEMINI_API_KEY`: Server-only Gemini API key.
-- `GEMINI_MODEL`: Optional, defaults to `gemini-2.0-flash`.
-- `CORS_ORIGINS`: Vercel frontend origins separated by commas.
+- `FIREBASE_PROJECT_ID`
+- `FIREBASE_DATABASE_ID`
+- `GOOGLE_APPLICATION_CREDENTIALS` or `FIREBASE_SERVICE_ACCOUNT_JSON`
+- `GEMINI_API_KEY`
+- `GEMINI_MODEL=gemini-2.0-flash`
+- `CORS_ORIGINS`
 
 Render start command:
-
 ```bash
 uvicorn main:app --host 0.0.0.0 --port $PORT
 ```
