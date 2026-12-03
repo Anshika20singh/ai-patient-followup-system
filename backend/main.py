@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from firebase_admin import auth
 
 from config import settings
-from routes import ai, clinical, patients
+from routes import ai, clinical, patients, patient_portal
 from services.firestore_service import FirestoreService, initialize_firebase
 
 
@@ -96,3 +96,5 @@ def health():
 app.include_router(patients.router, prefix=settings.api_prefix)
 app.include_router(clinical.router, prefix=settings.api_prefix)
 app.include_router(ai.router, prefix=settings.api_prefix)
+app.include_router(patient_portal.auth_router, prefix=settings.api_prefix)
+app.include_router(patient_portal.router, prefix=settings.api_prefix)

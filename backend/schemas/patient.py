@@ -35,3 +35,21 @@ class PatientUpdate(BaseModel):
     emergencyContactName: str | None = Field(default=None, max_length=120)
     emergencyContactPhone: str | None = Field(default=None, max_length=40)
     careSummary: str | None = Field(default=None, max_length=1500)
+
+
+class PatientAccountLink(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    phone: str = Field(min_length=1, max_length=40)
+
+
+class PatientProfileUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    phone: str | None = Field(default=None, min_length=1, max_length=40)
+    address: str | None = Field(default=None, max_length=240)
+
+
+class PatientDoseStatusUpdate(BaseModel):
+    logId: str = Field(min_length=1, max_length=128)
+    date: date
+    time: str = Field(pattern=r"^\d{2}:\d{2}$")
+    status: Literal["Taken", "Missed"]

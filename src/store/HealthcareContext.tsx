@@ -40,6 +40,7 @@ import {
   MedicineDoseLog,
   MedicineSchedule,
   Patient,
+  PatientMessage,
   StaffUser,
 } from '../types/healthcare';
 import { evaluateAttentionFlags } from '../utils/attentionRules';
@@ -51,12 +52,14 @@ interface HealthcareContextValue {
   connectionStatus: ConnectionCheckResult | null;
   error: string | null;
   clearError: () => void;
+  authMode: 'staff' | 'patient' | null;
   currentUser: StaffUser | null;
   patients: Patient[];
   medicines: MedicineSchedule[];
   appointments: Appointment[];
   followups: Followup[];
   activities: ActivityLog[];
+  patientMessages: PatientMessage[];
   attentionFlags: AttentionFlag[];
 
   // Auth
@@ -102,6 +105,7 @@ interface HealthcareContextValue {
   reopenFollowup: (id: string) => Promise<void>;
   addFollowupNote: (followupId: string, note: string) => Promise<void>;
   deleteFollowup: (id: string) => Promise<void>;
+  sendPatientMessage: (patientId: string, message: string) => Promise<void>;
 
   // Demo utilities
   resetDemoDatabase: () => Promise<void>;
@@ -134,6 +138,7 @@ function clampStr(val: string | undefined, max: number): string {
 export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [authMode, setAuthMode] = useState<'staff' | 'patient' | null>(null);
   const [currentUser, setCurrentUser] = useState<StaffUser | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionCheckResult | null>(null);
 
@@ -142,6 +147,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [followups, setFollowups] = useState<Followup[]>([]);
   const [activities, setActivities] = useState<ActivityLog[]>([]);
+  const [patientMessages, setPatientMessages] = useState<PatientMessage[]>([]);
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -169,12 +175,33 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       if (!user) {
+        setAuthMode(null);
         setCurrentUser(null);
         setPatients([]);
         setMedicines([]);
         setAppointments([]);
         setFollowups([]);
         setActivities([]);
+        setPatientMessages([]);
+        setAuthReady(true);
+        setIsLoading(false);
+        return;
+      }
+
+      setIsLoading(true);
+      setAuthReady(false);
+      setAuthMode(null);
+      setCurrentUser(null);
+      setPatients([]);
+      setMedicines([]);
+      setAppointments([]);
+      setFollowups([]);
+      setActivities([]);
+      setPatientMessages([]);
+
+      if (user.providerData.some((provider) => provider.providerId === 'password')) {
+        setAuthMode('patient');
+        setCurrentUser(null);
         setAuthReady(true);
         setIsLoading(false);
         return;
@@ -186,6 +213,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         const snap = await getDoc(userRef);
         if (snap.exists()) {
           const data = snap.data();
+          setAuthMode('staff');
           setCurrentUser({
             id: user.uid,
             uid: user.uid,
@@ -211,6 +239,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             profilePayload.avatarUrl = clampStr(user.photoURL, 500);
           }
           await setDoc(userRef, profilePayload);
+          setAuthMode('staff');
           setCurrentUser({
             id: user.uid,
             uid: user.uid,
@@ -376,7 +405,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   // Real-time Firestore listeners (only when auth is ready and user is authenticated)
   useEffect(() => {
-    if (!authReady || !firebaseUser) return;
+    if (!authReady || !firebaseUser || !currentUser) return;
     const uid = firebaseUser.uid;
     const seedKey = `medicare_seeded_${uid}`;
     let seedingInProgress = false;
@@ -386,6 +415,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const appointmentsQuery = query(collection(db, 'appointments'), where('ownerId', '==', uid));
     const followupsQuery = query(collection(db, 'followups'), where('ownerId', '==', uid));
     const activitiesQuery = query(collection(db, 'activities'), where('ownerId', '==', uid));
+    const patientMessagesQuery = query(collection(db, 'patientMessages'), where('ownerId', '==', uid));
 
     const unsubPatients = onSnapshot(
       patientsQuery,
@@ -408,6 +438,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             emergencyContactName: String(data.emergencyContactName ?? ''),
             emergencyContactPhone: String(data.emergencyContactPhone ?? ''),
             careSummary: String(data.careSummary ?? ''),
+            patientUserId: data.patientUserId ? String(data.patientUserId) : undefined,
             createdAt: toIsoString(data.createdAt),
             updatedAt: toIsoString(data.updatedAt),
           };
@@ -480,6 +511,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             patientId: String(data.patientId ?? ''),
             title: String(data.title ?? ''),
             doctorName: String(data.doctorName ?? ''),
+            hospitalName: data.hospitalName ? String(data.hospitalName) : '',
             department: String(data.department ?? ''),
             appointmentDate: String(data.appointmentDate ?? ''),
             appointmentTime: String(data.appointmentTime ?? ''),
@@ -558,14 +590,44 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
     );
 
+    const unsubPatientMessages = onSnapshot(
+      patientMessagesQuery,
+      (snap) => {
+        const list: PatientMessage[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            ownerId: String(data.ownerId ?? ''),
+            patientId: String(data.patientId ?? ''),
+            patientUserId: String(data.patientUserId ?? ''),
+            message: String(data.message ?? ''),
+            authorName: String(data.authorName ?? ''),
+            authorRole: String(data.authorRole ?? ''),
+            messageType: 'staff_message',
+            createdAt: toIsoString(data.createdAt),
+          };
+        });
+        list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        setPatientMessages(list);
+      },
+      (err) => {
+        try {
+          handleFirestoreError(err, OperationType.LIST, 'patientMessages');
+        } catch (wrapped) {
+          setFatalError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
+      }
+    );
+
     return () => {
       unsubPatients();
       unsubMedicines();
       unsubAppointments();
       unsubFollowups();
       unsubActivities();
+      unsubPatientMessages();
     };
-  }, [authReady, firebaseUser]);
+  }, [authReady, firebaseUser, currentUser]);
 
   const actorName = currentUser?.name ?? firebaseUser?.displayName ?? 'Clinical Staff';
 
@@ -709,6 +771,9 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     followups
       .filter((f) => f.patientId === id)
       .forEach((f) => batch.delete(doc(db, 'followups', f.id)));
+    patientMessages
+      .filter((message) => message.patientId === id)
+      .forEach((message) => batch.delete(doc(db, 'patientMessages', message.id)));
 
     try {
       await batch.commit();
@@ -738,11 +803,13 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       time,
       status: 'Pending',
     }));
+    const linkedPatient = patients.find((patient) => patient.id === input.patientId);
 
     const payload = {
       id,
       ownerId: firebaseUser.uid,
       patientId: input.patientId,
+      ...(linkedPatient?.patientUserId ? { patientUserId: linkedPatient.patientUserId } : {}),
       medicineName: clampStr(input.medicineName, 140),
       dosageInstructions: clampStr(input.dosageInstructions, 240),
       frequency: input.frequency,
@@ -898,12 +965,15 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (!firebaseUser) throw new Error('Not authenticated');
     const id = generateId('APT');
     const now = new Date().toISOString();
+    const linkedPatient = patients.find((patient) => patient.id === input.patientId);
     const payload = {
       id,
       ownerId: firebaseUser.uid,
       patientId: input.patientId,
+      ...(linkedPatient?.patientUserId ? { patientUserId: linkedPatient.patientUserId } : {}),
       title: clampStr(input.title, 160),
       doctorName: clampStr(input.doctorName, 120),
+      hospitalName: clampStr(input.hospitalName, 180),
       department: clampStr(input.department, 120) || 'Outpatient Clinic',
       appointmentDate: input.appointmentDate,
       appointmentTime: input.appointmentTime,
@@ -940,6 +1010,8 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (updates.title !== undefined) updatePayload.title = clampStr(updates.title, 160);
     if (updates.doctorName !== undefined)
       updatePayload.doctorName = clampStr(updates.doctorName, 120);
+    if (updates.hospitalName !== undefined)
+      updatePayload.hospitalName = clampStr(updates.hospitalName, 180);
     if (updates.department !== undefined)
       updatePayload.department = clampStr(updates.department, 120) || 'Outpatient Clinic';
     if (updates.appointmentDate !== undefined)
@@ -1012,10 +1084,12 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (!firebaseUser) throw new Error('Not authenticated');
     const id = generateId('FUP');
     const now = new Date().toISOString();
+    const linkedPatient = patients.find((patient) => patient.id === input.patientId);
     const payload = {
       id,
       ownerId: firebaseUser.uid,
       patientId: input.patientId,
+      ...(linkedPatient?.patientUserId ? { patientUserId: linkedPatient.patientUserId } : {}),
       title: clampStr(input.title, 200),
       dueDate: input.dueDate,
       assignedStaff: clampStr(input.assignedStaff, 120),
@@ -1161,6 +1235,38 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
 
+  const sendPatientMessage = async (patientId: string, message: string) => {
+    if (!firebaseUser || !currentUser) throw new Error('Staff authentication required');
+    const patient = patients.find((record) => record.id === patientId);
+    if (!patient?.patientUserId) {
+      throw new Error('This patient has not activated a portal account yet.');
+    }
+    const trimmed = clampStr(message, 1000);
+    if (!trimmed) throw new Error('Enter a message before sending.');
+    const id = generateId('MSG');
+    try {
+      await setDoc(doc(db, 'patientMessages', id), {
+        id,
+        ownerId: firebaseUser.uid,
+        patientId,
+        patientUserId: patient.patientUserId,
+        message: trimmed,
+        authorName: clampStr(currentUser.name, 120),
+        authorRole: clampStr(currentUser.role, 80),
+        messageType: 'staff_message',
+        createdAt: serverTimestamp(),
+      });
+      await logActivity({
+        action: 'Sent Patient Message',
+        entityType: 'patient',
+        entityName: `${patient.name} (${patient.id})`,
+        details: 'Sent a care-team message to the patient portal.',
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `patientMessages/${id}`);
+    }
+  };
+
   const resetDemoDatabase = async () => {
     if (!firebaseUser) return;
     const uid = firebaseUser.uid;
@@ -1196,12 +1302,14 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     connectionStatus,
     error,
     clearError: () => setError(null),
+    authMode,
     currentUser,
     patients,
     medicines,
     appointments,
     followups,
     activities,
+    patientMessages,
     attentionFlags,
     signInWithGoogle,
     logout,
@@ -1222,6 +1330,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     reopenFollowup,
     addFollowupNote,
     deleteFollowup,
+    sendPatientMessage,
     resetDemoDatabase,
   };
 

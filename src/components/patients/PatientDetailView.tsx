@@ -5,16 +5,19 @@ import {
   Check,
   Mail,
   MapPin,
+  MessageSquareText,
   Phone,
   Pill,
   Plus,
   ShieldAlert,
+  Send,
   UserCheck,
   X,
 } from 'lucide-react';
 import { useHealthcare } from '../../store/HealthcareContext';
 import {
   formatShortDate,
+  formatTimestamp,
   formatTime12h,
   getTodayISO,
   isFollowupOverdue,
@@ -35,6 +38,7 @@ export const PatientDetailView: React.FC<PatientDetailViewProps> = ({
     medicines,
     appointments,
     followups,
+    patientMessages,
     attentionFlags,
     currentUser,
     updatePatient,
@@ -42,6 +46,7 @@ export const PatientDetailView: React.FC<PatientDetailViewProps> = ({
     markFollowupCompleted,
     addFollowup,
     addFollowupNote,
+    sendPatientMessage,
   } = useHealthcare();
 
   const patient = patients.find((p) => p.id === patientId);
@@ -51,6 +56,9 @@ export const PatientDetailView: React.FC<PatientDetailViewProps> = ({
     'Medium'
   );
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+  const [patientMessageDraft, setPatientMessageDraft] = useState('');
+  const [patientMessageError, setPatientMessageError] = useState('');
+  const [sendingPatientMessage, setSendingPatientMessage] = useState(false);
 
   if (!patient) {
     return (
@@ -75,6 +83,9 @@ export const PatientDetailView: React.FC<PatientDetailViewProps> = ({
   const patientFollowups = followups
     .filter((f) => f.patientId === patient.id)
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  const patientPortalMessages = patientMessages
+    .filter((message) => message.patientId === patient.id)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const attention = attentionFlags.find((f) => f.patient.id === patient.id);
 
   const handleQuickFollowup = (e: React.FormEvent) => {
@@ -88,6 +99,20 @@ export const PatientDetailView: React.FC<PatientDetailViewProps> = ({
       priority: newFollowupPriority,
     });
     setNewFollowupTitle('');
+  };
+
+  const handlePatientMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPatientMessageError('');
+    setSendingPatientMessage(true);
+    try {
+      await sendPatientMessage(patient.id, patientMessageDraft);
+      setPatientMessageDraft('');
+    } catch (error) {
+      setPatientMessageError(error instanceof Error ? error.message : 'Unable to send patient message.');
+    } finally {
+      setSendingPatientMessage(false);
+    }
   };
 
   return (
@@ -301,7 +326,7 @@ export const PatientDetailView: React.FC<PatientDetailViewProps> = ({
                   <div>
                     <p className="text-sm font-semibold text-slate-900">{apt.title}</p>
                     <p className="text-xs text-slate-600 mt-0.5">
-                      {apt.doctorName} · {apt.department} · {apt.type}
+                      {apt.doctorName} · {apt.hospitalName || apt.department} · {apt.type}
                     </p>
                     <p className="text-xs text-slate-500 mt-1 font-mono tabular-nums">
                       {formatShortDate(apt.appointmentDate)} at {formatTime12h(apt.appointmentTime)}
@@ -317,6 +342,56 @@ export const PatientDetailView: React.FC<PatientDetailViewProps> = ({
           </div>
         </section>
       </div>
+
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="flex items-center gap-2 border-b border-slate-200 px-6 py-4">
+          <MessageSquareText className="h-4 w-4 text-teal-700" />
+          <div>
+            <h3 className="font-display text-base font-semibold text-slate-900">Patient portal messages</h3>
+            <p className="mt-0.5 text-xs text-slate-500">Share important care updates directly with this patient.</p>
+          </div>
+        </div>
+        <div className="divide-y divide-slate-100">
+          {patientPortalMessages.length === 0 ? (
+            <p className="px-6 py-5 text-sm text-slate-500">No messages sent to this patient yet.</p>
+          ) : patientPortalMessages.map((message) => (
+            <div key={message.id} className="px-6 py-4">
+              <p className="text-sm leading-relaxed text-slate-800">{message.message}</p>
+              <p className="mt-2 text-[11px] text-slate-500">
+                {message.authorName} · {message.authorRole} · {formatTimestamp(message.createdAt)}
+              </p>
+            </div>
+          ))}
+        </div>
+        {patient.patientUserId ? (
+          <form onSubmit={handlePatientMessage} className="border-t border-slate-200 bg-slate-50/80 p-4">
+            {patientMessageError && <p role="alert" className="mb-3 text-xs text-red-700">{patientMessageError}</p>}
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <textarea
+                value={patientMessageDraft}
+                onChange={(event) => setPatientMessageDraft(event.target.value)}
+                maxLength={1000}
+                rows={2}
+                required
+                placeholder="Write an important update for the patient..."
+                className="min-w-0 flex-1 resize-y rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+              />
+              <button
+                type="submit"
+                disabled={sendingPatientMessage || !patientMessageDraft.trim()}
+                className="inline-flex items-center justify-center gap-2 self-end rounded-lg bg-teal-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 sm:self-stretch"
+              >
+                <Send className="h-3.5 w-3.5" />
+                {sendingPatientMessage ? 'Sending...' : 'Send message'}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <p className="border-t border-slate-200 bg-slate-50 px-6 py-4 text-xs text-slate-500">
+            Patient portal messaging becomes available after the patient activates an account linked to this record.
+          </p>
+        )}
+      </section>
 
       {/* Follow-up History & Quick Add */}
       <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">

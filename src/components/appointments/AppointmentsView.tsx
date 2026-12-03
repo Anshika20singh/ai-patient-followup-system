@@ -22,6 +22,7 @@ interface AppointmentFormState {
   patientId: string;
   title: string;
   doctorName: string;
+  hospitalName: string;
   department: string;
   appointmentDate: string;
   appointmentTime: string;
@@ -52,6 +53,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({ onSelectPati
     patientId: patients[0]?.id ?? '',
     title: '',
     doctorName: '',
+    hospitalName: '',
     department: '',
     appointmentDate: today,
     appointmentTime: '10:00',
@@ -96,6 +98,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({ onSelectPati
       patientId: patients[0]?.id ?? '',
       title: '',
       doctorName: patients[0]?.attendingPhysician ?? '',
+      hospitalName: '',
       department: 'Post-Discharge Clinic',
       appointmentDate: today,
       appointmentTime: '10:00',
@@ -113,6 +116,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({ onSelectPati
       patientId: apt.patientId,
       title: apt.title,
       doctorName: apt.doctorName,
+      hospitalName: apt.hospitalName ?? '',
       department: apt.department,
       appointmentDate: apt.appointmentDate,
       appointmentTime: apt.appointmentTime,
@@ -144,6 +148,7 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({ onSelectPati
       patientId: form.patientId,
       title: form.title.trim(),
       doctorName: form.doctorName.trim(),
+      hospitalName: form.hospitalName.trim(),
       department: form.department.trim() || 'Outpatient Clinic',
       appointmentDate: form.appointmentDate,
       appointmentTime: form.appointmentTime,
@@ -272,7 +277,12 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({ onSelectPati
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="text-slate-800">{apt.doctorName}</div>
-                        <div className="text-xs text-slate-500">{apt.department}</div>
+                        <div className="text-xs text-slate-500">
+                          {apt.hospitalName || apt.department}
+                        </div>
+                        {apt.hospitalName && (
+                          <div className="text-[11px] text-slate-400">{apt.department}</div>
+                        )}
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         <StatusLabel status={apt.status} />
@@ -404,6 +414,20 @@ export const AppointmentsView: React.FC<AppointmentsViewProps> = ({ onSelectPati
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Hospital / clinic
+            </label>
+            <input
+              type="text"
+              value={form.hospitalName}
+              onChange={(e) => setForm({ ...form, hospitalName: e.target.value })}
+              placeholder="Hospital or clinic name"
+              maxLength={180}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -28,6 +28,7 @@ export interface Patient {
   emergencyContactName: string;
   emergencyContactPhone: string;
   careSummary: string;
+  patientUserId?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -65,6 +66,7 @@ export interface Appointment {
   patientId: string;
   title: string;
   doctorName: string;
+  hospitalName?: string;
   department: string;
   appointmentDate: string; // YYYY-MM-DD
   appointmentTime: string; // HH:mm
@@ -108,6 +110,18 @@ export interface ActivityLog {
   entityType: 'patient' | 'medicine' | 'appointment' | 'followup' | 'system';
   entityName: string;
   details: string;
+}
+
+export interface PatientMessage {
+  id: string;
+  ownerId: string;
+  patientId: string;
+  patientUserId: string;
+  message: string;
+  authorName: string;
+  authorRole: string;
+  messageType: 'staff_message';
+  createdAt: string;
 }
 
 export interface AttentionFlag {

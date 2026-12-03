@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 
-from middleware.auth import verified_user
+from middleware.auth import verified_staff_user
 from schemas.ai import AssistanceRequest
 from services.gemini_service import answer_assistance
 
@@ -8,7 +8,7 @@ router = APIRouter(prefix="/ai", tags=["ai"])
 
 
 @router.post("/assist")
-async def assist(payload: AssistanceRequest, user: dict = Depends(verified_user),
+async def assist(payload: AssistanceRequest, user: dict = Depends(verified_staff_user),
                  service=Depends(lambda: __import__("main").get_service()),
                  settings=Depends(lambda: __import__("main").get_settings())):
     patient = service.get_patient(user["uid"], payload.patientId)

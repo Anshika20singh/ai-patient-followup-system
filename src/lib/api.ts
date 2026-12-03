@@ -1,6 +1,31 @@
 import { auth } from './firebase';
+import type {
+  Appointment,
+  Followup,
+  MedicineSchedule,
+  Patient,
+} from '../types/healthcare';
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') || '';
+const configuredApiUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '');
+const API_BASE_URL = configuredApiUrl || (import.meta.env.DEV ? 'http://localhost:8000' : '');
+
+export interface PatientMessage {
+  id: string;
+  patientId: string;
+  message: string;
+  authorName: string;
+  authorRole: string;
+  messageType: 'staff_message';
+  createdAt: string;
+}
+
+export interface PatientPortalData {
+  patient: Patient;
+  medicines: MedicineSchedule[];
+  appointments: Appointment[];
+  followups: Omit<Followup, 'staffNotes' | 'completedBy'>[];
+  messages: PatientMessage[];
+}
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
   const token = await auth.currentUser?.getIdToken();
@@ -44,4 +69,28 @@ export const api = {
   listMedicines: () => apiRequest<unknown[]>('/api/medicines'),
   listAppointments: () => apiRequest<unknown[]>('/api/appointments'),
   listFollowups: () => apiRequest<unknown[]>('/api/followups'),
+  linkPatientAccount: (name: string, phone: string) =>
+    apiRequest<{ patientId: string; name: string; email: string; phone: string }>(
+      '/api/patient-auth/link',
+      { method: 'POST', body: JSON.stringify({ name, phone }) }
+    ),
+  getPatientPortal: () => apiRequest<PatientPortalData>('/api/patient/me'),
+  updatePatientProfile: (updates: { name?: string; phone?: string; address?: string }) =>
+    apiRequest<Patient>('/api/patient/me', {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    }),
+  updatePatientDose: (
+    medicineId: string,
+    dose: { logId: string; date: string; time: string; status: 'Taken' | 'Missed' }
+  ) =>
+    apiRequest<MedicineSchedule>(`/api/patient/medicines/${encodeURIComponent(medicineId)}/dose`, {
+      method: 'PATCH',
+      body: JSON.stringify(dose),
+    }),
+  completePatientAppointment: (appointmentId: string, onDate: string) =>
+    apiRequest<Appointment>(
+      `/api/patient/appointments/${encodeURIComponent(appointmentId)}/complete?today=${encodeURIComponent(onDate)}`,
+      { method: 'PATCH' }
+    ),
 };

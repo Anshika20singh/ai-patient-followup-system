@@ -44,6 +44,7 @@ class AppointmentCreate(BaseModel):
     patientId: str = Field(min_length=1, max_length=128)
     title: str = Field(min_length=1, max_length=160)
     doctorName: str = Field(min_length=1, max_length=120)
+    hospitalName: str = Field(default="", max_length=180)
     department: str = Field(min_length=1, max_length=120)
     appointmentDate: date
     appointmentTime: str = Field(pattern=r"^\d{2}:\d{2}$")

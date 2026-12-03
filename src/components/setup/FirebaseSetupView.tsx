@@ -11,7 +11,8 @@ service cloud.firestore {
     // strict schema validation blueprints, ID regex guards,
     // bounded array checks, and server request.time timestamps
     // across users, admins, patients, medicines, appointments,
-    // followups, and activities.
+    // followups, activities, and staff-authored patientMessages.
+    // Patients access linked records through patient-scoped API routes.
   }
 }`;
 
@@ -70,7 +71,8 @@ export const FirebaseSetupView: React.FC = () => {
                 <span className="font-mono text-xs">medicines</span>,{' '}
                 <span className="font-mono text-xs">appointments</span>,{' '}
                 <span className="font-mono text-xs">followups</span>, and{' '}
-                <span className="font-mono text-xs">activities</span>.
+                <span className="font-mono text-xs">activities</span> plus staff-only{' '}
+                <span className="font-mono text-xs">patientMessages</span>.
               </p>
             </div>
           </div>
@@ -140,10 +142,11 @@ export const FirebaseSetupView: React.FC = () => {
         </div>
         <div className="p-6 space-y-4">
           <p className="text-sm text-slate-600 leading-relaxed">
-            Production security rules in <span className="font-mono text-xs">firestore.rules</span>{' '}
-            have been validated with <span className="font-mono text-xs">@firebase/eslint-plugin-security-rules</span>{' '}
-            and deployed to your Firebase project. Please review and audit rules before sharing
-            the application broadly.
+            Staff Firestore access is tenant-scoped and restricted to verified staff sign-in.
+            Patient records are linked by the backend after email verification and matching clinic
+            contact details; patient API reads and actions are scoped to that link. Deploy the
+            current <span className="font-mono text-xs">firestore.rules</span> before using the portal
+            and review the rules before sharing the application broadly.
           </p>
           <pre className="p-4 bg-slate-950 text-slate-100 font-mono text-xs rounded-lg overflow-x-auto leading-relaxed">
             {DEPLOYED_RULES_SUMMARY}

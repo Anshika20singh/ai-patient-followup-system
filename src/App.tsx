@@ -9,6 +9,7 @@ import { AppShell } from './components/layout/AppShell';
 import { MedicinesView } from './components/medicines/MedicinesView';
 import { PatientDetailView } from './components/patients/PatientDetailView';
 import { PatientsView } from './components/patients/PatientsView';
+import { PatientPortal } from './components/patient/PatientPortal';
 import { FirebaseSetupView } from './components/setup/FirebaseSetupView';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { HealthcareProvider, useHealthcare } from './store/HealthcareContext';
@@ -26,7 +27,7 @@ const ROUTE_TITLES: Record<ActiveRoute, string> = {
 };
 
 const ProtectedWorkspace: React.FC = () => {
-  const { currentUser, isLoading, error, clearError, patients, attentionFlags } =
+  const { currentUser, authMode, isLoading, error, clearError, patients, attentionFlags } =
     useHealthcare();
   const [activeRoute, setActiveRoute] = useState<ActiveRoute>('dashboard');
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
@@ -44,6 +45,7 @@ const ProtectedWorkspace: React.FC = () => {
   }
 
   if (!currentUser) {
+    if (authMode === 'patient') return <PatientPortal />;
     return <LoginPage />;
   }
 

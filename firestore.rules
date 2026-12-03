@@ -33,6 +33,21 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isStaff() {
+      return isSignedIn()
+        && (request.auth.token.firebase.sign_in_provider == 'google.com' || isAdmin());
+    }
+
+    function isStaffOwner(userId) {
+      return isStaff() && request.auth.uid == userId;
+    }
+
+    function hasSamePatientUserId(before, after) {
+      return (!('patientUserId' in before) && !('patientUserId' in after))
+        || (('patientUserId' in before) && ('patientUserId' in after)
+          && before.patientUserId == after.patientUserId);
+    }
+
     function isNonEmptyString(val, maxLen) {
       return val is string && val.size() >= 1 && val.size() <= maxLen;
     }
@@ -73,7 +88,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'ownerId', 'name', 'age', 'gender', 'phone', 'email', 'address',
           'medicalCondition', 'dischargeDate', 'attendingPhysician', 'ward',
-          'status', 'emergencyContactName', 'emergencyContactPhone', 'careSummary',
+          'status', 'emergencyContactName', 'emergencyContactPhone', 'careSummary', 'patientUserId',
           'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
@@ -93,6 +108,7 @@ service cloud.firestore {
         && isBoundedString(data.emergencyContactName, 120)
         && isBoundedString(data.emergencyContactPhone, 40)
         && isBoundedString(data.careSummary, 1500)
+        && (!('patientUserId' in data) || isValidId(data.patientUserId))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -105,7 +121,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'ownerId', 'patientId', 'medicineName', 'dosageInstructions',
-          'frequency', 'startDate', 'endDate', 'reminderTimings', 'logs',
+          'frequency', 'startDate', 'endDate', 'reminderTimings', 'logs', 'patientUserId',
           'notes', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
@@ -123,6 +139,7 @@ service cloud.firestore {
         && data.logs is list
         && data.logs.size() <= 60
         && (data.logs.size() == 0 || (data.logs[0] is map && data.logs[0].keys().hasAll(['id', 'date', 'time', 'status'])))
+        && (!('patientUserId' in data) || isValidId(data.patientUserId))
         && (!('notes' in data) || isBoundedString(data.notes, 500))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -134,8 +151,8 @@ service cloud.firestore {
           'appointmentDate', 'appointmentTime', 'type', 'status', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'id', 'ownerId', 'patientId', 'title', 'doctorName', 'department',
-          'appointmentDate', 'appointmentTime', 'type', 'status', 'notes', 'createdAt', 'updatedAt'
+          'id', 'ownerId', 'patientId', 'title', 'doctorName', 'hospitalName', 'department',
+          'appointmentDate', 'appointmentTime', 'type', 'status', 'notes', 'patientUserId', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && data.id == appointmentId
@@ -143,11 +160,13 @@ service cloud.firestore {
         && isValidId(data.patientId)
         && isNonEmptyString(data.title, 160)
         && isNonEmptyString(data.doctorName, 120)
+        && (!('hospitalName' in data) || isBoundedString(data.hospitalName, 180))
         && isNonEmptyString(data.department, 120)
         && isIsoDate(data.appointmentDate)
         && isTime24(data.appointmentTime)
         && data.type in ['In-Person', 'Telehealth', 'Lab Review', 'Post-Op Check']
         && data.status in ['Upcoming', 'Completed', 'Cancelled', 'Missed']
+        && (!('patientUserId' in data) || isValidId(data.patientUserId))
         && (!('notes' in data) || isBoundedString(data.notes, 600))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -160,7 +179,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'ownerId', 'patientId', 'title', 'dueDate', 'assignedStaff',
-          'priority', 'status', 'staffNotes', 'completedAt', 'completedBy', 'createdAt', 'updatedAt'
+          'priority', 'status', 'staffNotes', 'completedAt', 'completedBy', 'patientUserId', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && data.id == followupId
@@ -174,6 +193,7 @@ service cloud.firestore {
         && data.staffNotes is list
         && data.staffNotes.size() <= 30
         && (data.staffNotes.size() == 0 || (data.staffNotes[0] is map && data.staffNotes[0].keys().hasAll(['id', 'author', 'role', 'note', 'createdAt'])))
+        && (!('patientUserId' in data) || isValidId(data.patientUserId))
         && (!('completedAt' in data) || isBoundedString(data.completedAt, 40))
         && (!('completedBy' in data) || isBoundedString(data.completedBy, 120))
         && data.createdAt is timestamp
@@ -194,6 +214,27 @@ service cloud.firestore {
         && isBoundedString(data.details, 500);
     }
 
+    function isValidPatientMessage(data, messageId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'patientId', 'patientUserId', 'message',
+          'authorName', 'authorRole', 'messageType', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'patientId', 'patientUserId', 'message',
+          'authorName', 'authorRole', 'messageType', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == messageId
+        && isValidId(data.ownerId)
+        && isValidId(data.patientId)
+        && isValidId(data.patientUserId)
+        && isNonEmptyString(data.message, 1000)
+        && isNonEmptyString(data.authorName, 120)
+        && isNonEmptyString(data.authorRole, 80)
+        && data.messageType == 'staff_message'
+        && data.createdAt is timestamp;
+    }
+
     match /test/{docId} {
       allow get: if isSignedIn() && docId == 'connection';
     }
@@ -205,6 +246,7 @@ service cloud.firestore {
         && isValidId(userId)
         && isValidUser(incoming(), userId)
         && isOwner(userId)
+        && isStaff()
         && (incoming().role in ['Care Coordinator', 'Head Nurse', 'Attending Physician'] || isBootstrappedAdmin())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -230,20 +272,21 @@ service cloud.firestore {
     }
 
     match /patients/{patientId} {
-      allow get: if isSignedIn() && isValidId(patientId) && (existing().ownerId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
-      allow create: if isSignedIn()
+      allow get: if isStaff() && isValidId(patientId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isStaff() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isStaff()
         && isValidId(patientId)
         && isValidPatient(incoming(), patientId)
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isSignedIn()
+      allow update: if isStaff()
         && isValidId(patientId)
         && isValidPatient(incoming(), patientId)
         && (existing().ownerId == request.auth.uid || isAdmin())
         && incoming().ownerId == existing().ownerId
         && incoming().id == existing().id
+        && hasSamePatientUserId(existing(), incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
@@ -255,27 +298,32 @@ service cloud.firestore {
             'status', 'emergencyContactName', 'emergencyContactPhone', 'careSummary', 'updatedAt'
           ]))
         );
-      allow delete: if isSignedIn() && isValidId(patientId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow delete: if isStaff() && isValidId(patientId) && (existing().ownerId == request.auth.uid || isAdmin());
     }
 
     match /medicines/{medicineId} {
-      allow get: if isSignedIn() && isValidId(medicineId) && (existing().ownerId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
-      allow create: if isSignedIn()
+      allow get: if isStaff() && isValidId(medicineId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isStaff() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isStaff()
         && isValidId(medicineId)
         && isValidMedicine(incoming(), medicineId)
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && existsAfter(/databases/$(database)/documents/patients/$(incoming().patientId))
-        && getAfter(/databases/$(database)/documents/patients/$(incoming().patientId)).data.ownerId == request.auth.uid;
-      allow update: if isSignedIn()
+        && getAfter(/databases/$(database)/documents/patients/$(incoming().patientId)).data.ownerId == request.auth.uid
+        && ((!('patientUserId' in getAfter(/databases/$(database)/documents/patients/$(incoming().patientId)).data)
+              && !('patientUserId' in incoming()))
+          || (('patientUserId' in incoming())
+            && incoming().patientUserId == getAfter(/databases/$(database)/documents/patients/$(incoming().patientId)).data.patientUserId));
+      allow update: if isStaff()
         && isValidId(medicineId)
         && isValidMedicine(incoming(), medicineId)
         && (existing().ownerId == request.auth.uid || isAdmin())
         && incoming().ownerId == existing().ownerId
         && incoming().patientId == existing().patientId
         && incoming().id == existing().id
+        && hasSamePatientUserId(existing(), incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
@@ -286,27 +334,32 @@ service cloud.firestore {
             'startDate', 'endDate', 'reminderTimings', 'notes', 'updatedAt'
           ]))
         );
-      allow delete: if isSignedIn() && isValidId(medicineId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow delete: if isStaff() && isValidId(medicineId) && (existing().ownerId == request.auth.uid || isAdmin());
     }
 
     match /appointments/{appointmentId} {
-      allow get: if isSignedIn() && isValidId(appointmentId) && (existing().ownerId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
-      allow create: if isSignedIn()
+      allow get: if isStaff() && isValidId(appointmentId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isStaff() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isStaff()
         && isValidId(appointmentId)
         && isValidAppointment(incoming(), appointmentId)
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && existsAfter(/databases/$(database)/documents/patients/$(incoming().patientId))
-        && getAfter(/databases/$(database)/documents/patients/$(incoming().patientId)).data.ownerId == request.auth.uid;
-      allow update: if isSignedIn()
+        && getAfter(/databases/$(database)/documents/patients/$(incoming().patientId)).data.ownerId == request.auth.uid
+        && ((!('patientUserId' in getAfter(/databases/$(database)/documents/patients/$(incoming().patientId)).data)
+              && !('patientUserId' in incoming()))
+          || (('patientUserId' in incoming())
+            && incoming().patientUserId == getAfter(/databases/$(database)/documents/patients/$(incoming().patientId)).data.patientUserId));
+      allow update: if isStaff()
         && isValidId(appointmentId)
         && isValidAppointment(incoming(), appointmentId)
         && (existing().ownerId == request.auth.uid || isAdmin())
         && incoming().ownerId == existing().ownerId
         && incoming().patientId == existing().patientId
         && incoming().id == existing().id
+        && hasSamePatientUserId(existing(), incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (!(existing().status in ['Completed', 'Cancelled']) || isAdmin())
@@ -314,31 +367,36 @@ service cloud.firestore {
           isAdmin() ||
           (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
           (incoming().diff(existing()).affectedKeys().hasOnly([
-            'title', 'doctorName', 'department', 'appointmentDate',
+            'title', 'doctorName', 'hospitalName', 'department', 'appointmentDate',
             'appointmentTime', 'type', 'status', 'notes', 'updatedAt'
           ]))
         );
-      allow delete: if isSignedIn() && isValidId(appointmentId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow delete: if isStaff() && isValidId(appointmentId) && (existing().ownerId == request.auth.uid || isAdmin());
     }
 
     match /followups/{followupId} {
-      allow get: if isSignedIn() && isValidId(followupId) && (existing().ownerId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
-      allow create: if isSignedIn()
+      allow get: if isStaff() && isValidId(followupId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isStaff() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isStaff()
         && isValidId(followupId)
         && isValidFollowup(incoming(), followupId)
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && existsAfter(/databases/$(database)/documents/patients/$(incoming().patientId))
-        && getAfter(/databases/$(database)/documents/patients/$(incoming().patientId)).data.ownerId == request.auth.uid;
-      allow update: if isSignedIn()
+        && getAfter(/databases/$(database)/documents/patients/$(incoming().patientId)).data.ownerId == request.auth.uid
+        && ((!('patientUserId' in getAfter(/databases/$(database)/documents/patients/$(incoming().patientId)).data)
+              && !('patientUserId' in incoming()))
+          || (('patientUserId' in incoming())
+            && incoming().patientUserId == getAfter(/databases/$(database)/documents/patients/$(incoming().patientId)).data.patientUserId));
+      allow update: if isStaff()
         && isValidId(followupId)
         && isValidFollowup(incoming(), followupId)
         && (existing().ownerId == request.auth.uid || isAdmin())
         && incoming().ownerId == existing().ownerId
         && incoming().patientId == existing().patientId
         && incoming().id == existing().id
+        && hasSamePatientUserId(existing(), incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (existing().status != 'Completed' || isAdmin())
@@ -347,19 +405,36 @@ service cloud.firestore {
           (incoming().diff(existing()).affectedKeys().hasOnly(['staffNotes', 'updatedAt'])) ||
           (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'completedAt', 'completedBy', 'staffNotes', 'updatedAt']))
         );
-      allow delete: if isSignedIn() && isValidId(followupId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow delete: if isStaff() && isValidId(followupId) && (existing().ownerId == request.auth.uid || isAdmin());
     }
 
     match /activities/{activityId} {
-      allow get: if isSignedIn() && isValidId(activityId) && (existing().ownerId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
-      allow create: if isSignedIn()
+      allow get: if isStaff() && isValidId(activityId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isStaff() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isStaff()
         && isValidId(activityId)
         && isValidActivity(incoming(), activityId)
         && incoming().ownerId == request.auth.uid
         && incoming().timestamp == request.time;
       allow update: if false;
-      allow delete: if isSignedIn() && isValidId(activityId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow delete: if isStaff() && isValidId(activityId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /patientMessages/{messageId} {
+      allow get: if isStaff() && isValidId(messageId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isStaff()
+        && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isStaff()
+        && isValidPatientMessage(incoming(), messageId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/patients/$(incoming().patientId))
+        && getAfter(/databases/$(database)/documents/patients/$(incoming().patientId)).data.ownerId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/patients/$(incoming().patientId)).data.patientUserId == incoming().patientUserId;
+      allow update: if false;
+      allow delete: if isStaff()
+        && (existing().ownerId == request.auth.uid || isAdmin());
     }
   }
 }
